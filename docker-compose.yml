@@ -1,0 +1,80 @@
+services:
+  new-api:
+    image: ${NEW_API_IMAGE:-calciumion/new-api:latest}
+    container_name: new-api
+    restart: unless-stopped
+    ports:
+      - "${NEW_API_PORT:-23000}:3000"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./data/new-api:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:3000/api/status | grep -Eq '\"success\":[[:space:]]*true'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  cliproxyapi:
+    image: ${CLIPROXY_IMAGE:-eceasy/cli-proxy-api:latest}
+    container_name: cliproxyapi
+    restart: unless-stopped
+    profiles:
+      - proxy
+      - all
+    ports:
+      - "${CLIPROXY_PORT:-23003}:8317"
+      # OAuth 本地回调端口：54545 (Claude) / 1455 (Codex)
+      - "54545:54545"
+      - "1455:1455"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+    volumes:
+      - ./cliproxy/config.yaml:/CLIProxyAPI/config.yaml
+      - ./data/cliproxy-auth:/root/.cli-proxy-api
+
+  muse2api:
+    build:
+      context: ./muse2api-src
+      dockerfile: Dockerfile
+    image: customer-muse2api:local
+    container_name: muse2api
+    restart: unless-stopped
+    profiles:
+      - muse
+      - all
+    ports:
+      - "${MUSE2API_PORT:-23002}:23002"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - MUSE2API_HOST=0.0.0.0
+      - MUSE2API_PORT=23002
+      # muse2api 源码真实鉴权环境变量为 MUSE2API_KEY
+      - MUSE2API_KEY=${MUSE2API_API_KEY:-}
+      - MUSE2API_PROFILE_ROOT=/app/data/profiles
+      - MUSE2API_PUBLIC_BASE=${MUSE2API_PUBLIC_BASE:-}
+      - MUSE2API_IMAGE_TIMEOUT=${MUSE2API_IMAGE_TIMEOUT:-240}
+      - MUSE2API_VIDEO_TIMEOUT=${MUSE2API_VIDEO_TIMEOUT:-600}
+      - MUSE2API_CHAT_TIMEOUT=${MUSE2API_CHAT_TIMEOUT:-300}
+      - MUSE2API_CONCURRENCY=${MUSE2API_CONCURRENCY:-2}
+    volumes:
+      - ./data/muse2api:/app/data
+    shm_size: "2gb"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:23002/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: new-api-cloudflared
+    restart: unless-stopped
+    profiles:
+      - tunnel
+      - all
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN:-}
+    depends_on:
+      - new-api

@@ -1,0 +1,9 @@
+# CLIProxyAPI 配置文件模板
+# 首次运行 ./start.sh 时会自动复制为 cliproxy/config.yaml，并将占位密钥替换为强随机 sk-cliproxy-... 密钥
+# 镜像：eceasy/cli-proxy-api:latest（兼容 v8 及以下顶层字段格式）
+
+host: "0.0.0.0"
+port: 8317
+auth-dir: "/root/.cli-proxy-api"
+api-keys:
+  - "sk-cliproxy-change-me"

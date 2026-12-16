@@ -1,0 +1,11 @@
+.env
+cliproxy/config.yaml
+/data/*
+!/data/new-api/
+!/data/cliproxy-auth/
+!/data/muse2api/
+/data/*/*
+!/data/*/.gitkeep
+.DS_Store
+*.log
+__pycache__/

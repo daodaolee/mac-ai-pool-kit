@@ -1,0 +1,10 @@
+.git
+.env
+__pycache__
+*.pyc
+venv
+data
+muse2api-profiles
+server.log
+accounts*.json
+.DS_Store
