@@ -71,7 +71,12 @@ sudo pmset -c sleep 0 autorestart 1
 
 ## 4. 上游授权与 Muse
 
-- 在本机运行 `./start.sh --claude-login` 或 `./start.sh --codex-login`，按终端提示在浏览器完成授权。Codex 回调不可用时可用 `./start.sh --codex-device-login`。为实际使用的渠道确认上游支持该接入方式。
+- **Claude / Codex OAuth**：在本机运行 `./start.sh --claude-login` 或 `./start.sh --codex-login`，按终端提示在浏览器完成授权。Codex 回调不可用时可用 `./start.sh --codex-device-login`。
+- **Gemini（Antigravity / Google AI Ultra）OAuth**：
+  - 运行 `./start.sh --antigravity-login`，按终端提示在浏览器完成授权，接入 Antigravity 账号里的 Gemini / Claude 额度（复用本地回调端口 `54545`）。
+  - 运行 `./start.sh --google-ultra-login`，接入 Google AI Ultra 订阅号（复用本地回调端口 `54545`；CLIProxyAPI 默认关闭此 provider，需先在 `cliproxy/config.yaml` 中补齐 `oauth.providers.google-ultra.client-id`、`client-secret`、`client-version` 后启用）。
+  - 若使用普通 Google AI Studio API Key（`AIza...`），无需经过 CLIProxyAPI，可直接在 New API 后台「渠道 → 添加渠道」选择「Google Gemini」渠道直连。
+- 为实际使用的渠道确认上游支持该接入方式。
 - **Muse 多账号无痕隔离一键抓号**：在本机运行 `./start.sh --muse-login acc-01`（多号依次运行 `acc-02`、`acc-03`）。脚本会用全新独立临时 `--user-data-dir` 启动隔离的 Chrome 窗口（不影响日常浏览器、不串号），登录成功抓到 `hatch_sess` 后自动入库并关闭临时窗口。**切勿在网页内点击「退出登录 / Sign Out」**，否则服务端会立即吊销该 Cookie 导致失效。需要稳定生图 API 时，可在 New API 添加上游正式提供的图像 API。
 - 对于已有服务配置，`./start.sh --muse-status` 可读取本机 Muse 的已启用账号数与浏览器进程状态。单个账号是否仍可用，要以实际生成请求为准。
 
@@ -82,9 +87,9 @@ sudo pmset -c sleep 0 autorestart 1
 
    | 渠道 | Base URL | 模型 |
    | --- | --- | --- |
-   | CLIProxyAPI | `http://cliproxyapi:8317` | 从已授权上游获取 |
+   | CLIProxyAPI | `http://cliproxyapi:8317` | 从已授权上游获取（Claude / Codex / Antigravity / Google AI Ultra） |
    | 已配置的 muse2api | `http://muse2api:23002` | `muse-spark`、`muse-image`、`muse-video` |
-   | 官方 API | 上游提供的 API 地址 | 按上游文档与模型列表设置 |
+   | 官方 API（含 Google AI Studio） | 上游提供的 API 地址（Google AI Studio `AIza...` 选「Google Gemini」渠道直连） | 按上游文档与模型列表设置 |
 
 3. 测试渠道后，在「令牌」中按客户发放 Key，设置额度、有效期和模型白名单。客户端使用这里签发的下游 Key。
 

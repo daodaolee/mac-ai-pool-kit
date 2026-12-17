@@ -262,10 +262,12 @@ print_summary() {
     echo ""
     echo "  在本机运行 ./start.sh --keys 查看渠道密钥。"
     echo "👉 下一步常用命令："
-    echo "  ./start.sh --claude-login   # 授权登录 Claude 订阅号"
-    echo "  ./start.sh --codex-login    # 授权登录 ChatGPT / Codex 订阅号"
-    echo "  ./start.sh --status         # 查看所有容器运行状态"
-    echo "  ./start.sh --logs           # 查看实时日志"
+    echo "  ./start.sh --claude-login       # 授权登录 Claude 订阅号"
+    echo "  ./start.sh --codex-login        # 授权登录 ChatGPT / Codex 订阅号"
+    echo "  ./start.sh --antigravity-login  # 授权登录 Antigravity（Gemini / Claude 额度）"
+    echo "  ./start.sh --google-ultra-login # 授权登录 Google AI Ultra 订阅号"
+    echo "  ./start.sh --status             # 查看所有容器运行状态"
+    echo "  ./start.sh --logs               # 查看实时日志"
   else
     echo "👉 常用命令："
     echo "  ./start.sh --all            # 启动三个本地服务及已就绪的隧道"
@@ -289,6 +291,8 @@ print_help() {
   --claude-login         触发容器内 Claude OAuth 登录（回调端口 54545）
   --codex-login          触发容器内 Codex / ChatGPT OAuth 登录（回调端口 1455）
   --codex-device-login   触发容器内 Codex 设备码登录（无需本地回调端口）
+  --antigravity-login    触发容器内 Antigravity（Gemini / Claude）OAuth 登录（回调端口 54545）
+  --google-ultra-login   触发容器内 Google AI Ultra OAuth 登录（回调端口 54545，需先在 config.yaml 启用）
   --muse-login [标签]    打开独立隔离浏览器登录 muse.ai 并自动导入 Cookie（支持多账号循环录入）
 
 运维命令：
@@ -301,6 +305,53 @@ print_help() {
   --stop                 停止并移除所有容器（./data 下的持久化数据全部保留）
   -h, --help             显示本帮助信息
 EOF
+}
+
+# 容器内 Antigravity / Google AI Ultra OAuth 回调监听在 127.0.0.1:54545，
+# 通过容器非回环地址临时中继到 127.0.0.1:54545，使宿主机 Docker 端口映射可直达回调。
+run_cliproxy_loopback_oauth() {
+  local login_flag="$1"
+  local callback_port="54545"
+  # shellcheck disable=SC2016
+  local container_cmd='
+    login_flag="$1"
+    port="$2"
+    eth_ip="$(hostname -I 2>/dev/null | awk '\''{for(i=1;i<=NF;i++) if($i ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $i !~ /^127\./) {print $i; exit}}'\'')"
+    fwd_pid=""
+    if [ -n "$eth_ip" ] && command -v perl >/dev/null 2>&1; then
+      perl -MIO::Socket::INET -e '\''
+        $SIG{CHLD} = "IGNORE";
+        select(undef, undef, undef, 0.6);
+        my ($eth, $port) = @ARGV;
+        my $srv = IO::Socket::INET->new(
+          LocalAddr => $eth, LocalPort => $port, Proto => "tcp", Listen => 16, ReuseAddr => 1
+        ) or exit 0;
+        while (my $cli = $srv->accept) {
+          my $pid = fork();
+          if (defined $pid && $pid == 0) {
+            $srv->close;
+            my $up = IO::Socket::INET->new(PeerAddr => "127.0.0.1", PeerPort => $port, Proto => "tcp", Timeout => 5) or exit 1;
+            $cli->autoflush(1); $up->autoflush(1);
+            my $cp = fork();
+            if (defined $cp && $cp == 0) {
+              while (sysread($up, my $buf, 8192)) { syswrite($cli, $buf); }
+              exit 0;
+            }
+            while (sysread($cli, my $buf, 8192)) { syswrite($up, $buf); }
+            shutdown($up, 1);
+            waitpid($cp, 0) if defined $cp;
+            exit 0;
+          }
+          $cli->close;
+        }
+      '\'' "$eth_ip" "$port" &
+      fwd_pid=$!
+    fi
+    cleanup() { [ -n "$fwd_pid" ] && kill "$fwd_pid" 2>/dev/null || true; }
+    trap cleanup EXIT INT TERM
+    /CLIProxyAPI/CLIProxyAPI "$login_flag" -oauth-callback-port "$port" -no-browser
+  '
+  docker compose exec -it cliproxyapi sh -c "$container_cmd" -- "$login_flag" "$callback_port"
 }
 
 source "$SCRIPT_DIR/tools/checks.sh"
@@ -372,6 +423,34 @@ case "$CMD" in
     echo "🔐 正在发起 Codex 设备码登录..."
     echo ""
     docker compose exec -it cliproxyapi /CLIProxyAPI/CLIProxyAPI -codex-device-login
+    exit 0
+    ;;
+  --antigravity-login)
+    ensure_docker
+    init_files
+    echo "🚀 确保 CLIProxyAPI 容器已运行..."
+    docker compose --profile proxy up -d
+    echo ""
+    echo "🔐 正在发起 Antigravity（Gemini / Claude）OAuth 登录..."
+    echo "👉 请将终端输出的授权链接复制到 Mac 浏览器中打开并登录；"
+    echo "   登录完成后会自动回调 http://localhost:54545/oauth-callback 并写入 ./data/cliproxy-auth。"
+    echo ""
+    run_cliproxy_loopback_oauth -antigravity-login
+    exit 0
+    ;;
+  --google-ultra-login)
+    ensure_docker
+    init_files
+    echo "🚀 确保 CLIProxyAPI 容器已运行..."
+    docker compose --profile proxy up -d
+    echo ""
+    echo "🔐 正在发起 Google AI Ultra OAuth 登录..."
+    echo "👉 请将终端输出的授权链接复制到 Mac 浏览器中打开并登录；"
+    echo "   登录完成后会自动回调 http://127.0.0.1:54545/oauth2callback 并写入 ./data/cliproxy-auth。"
+    echo "   （提示：CLIProxyAPI 默认关闭 Google AI Ultra，需先在 cliproxy/config.yaml 配置"
+    echo "    oauth.providers.google-ultra 的 client-id、client-secret 与 client-version）"
+    echo ""
+    run_cliproxy_loopback_oauth -google-ultra-login
     exit 0
     ;;
   --all|--tunnel)

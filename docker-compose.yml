@@ -23,7 +23,7 @@ services:
       - all
     ports:
       - "127.0.0.1:${CLIPROXY_PORT:-23003}:8317"
-      # OAuth 本地回调端口：54545 (Claude) / 1455 (Codex)
+      # OAuth 本地回调端口：54545 (Claude / Antigravity / Google AI Ultra) / 1455 (Codex)
       - "127.0.0.1:54545:54545"
       - "127.0.0.1:1455:1455"
     environment:
