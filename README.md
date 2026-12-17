@@ -1,10 +1,10 @@
 # New API 客户部署包
 
-## 0. 交给 Claude Code 安装
+## 0. 交给任意 AI（Claude Code / Codex / OpenCode / Cursor）自动安装
 
-在 GitHub 选择 **Code → Download ZIP**，解压到 Apple Silicon Mac 的固定目录。进入包含 `CLAUDE.md` 的目录，运行 `claude`，粘贴下面这段：
+在 GitHub 选择 **Code → Download ZIP**，解压到 Apple Silicon Mac 的固定目录。进入包含 `AGENTS.md` 的目录，启动你使用的 AI 编码工具（如 `claude`、`codex`、`opencode` 或在 Cursor 中打开该目录），粘贴下面这段：
 
-> 请按当前目录的 CLAUDE.md 部署本交付包。先运行 ./start.sh --setup-guide 和 --doctor，按 README 的顺序提示我完成各项人工操作。用 ./start.sh --all 启动本地服务，确认我已在本机初始化管理员后再启用 Cloudflare Tunnel。只汇报状态，凭证由我在本机处理。
+> 请按当前目录 AGENTS.md 的流程部署本交付包。先运行 ./start.sh --setup-guide 和 --doctor，按 README 的顺序提示我完成各项人工操作。用 ./start.sh --all 启动本地服务，确认我已在本机初始化管理员后再启用 Cloudflare Tunnel。只汇报状态，凭证由我在本机处理。
 
 也可以手动执行。Docker 就绪后运行 `./start.sh --all`，在本机完成第 4、5 步，然后按需运行 `./start.sh --tunnel` 和 `./start.sh --doctor`。
 
