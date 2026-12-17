@@ -1,183 +1,154 @@
-# New API 一键全拉起交付包（Apple Silicon Mac 专属版）
+# New API 客户部署包
 
-## 0. 客户机已有 Claude Code？下载 ZIP，一句指令开启自动部署（推荐）
+## 0. 交给 Claude Code 安装
 
-在本仓库点 **Code → Download ZIP**，解压后在终端用 `cd` 进入包含 `CLAUDE.md` 的目录，运行 `claude`，粘贴这一句：
+在 GitHub 选择 **Code → Download ZIP**，解压到 Apple Silicon Mac 的固定目录。进入包含 `CLAUDE.md` 的目录，运行 `claude`，粘贴下面这段：
 
-```text
-请按当前目录 CLAUDE.md 的四步流程部署 New API，执行可自动完成的预检、启动和验证。需要 sudo、浏览器登录或填写凭证时，请告诉我在本机怎么做，并汇报服务状态与剩余人工步骤。
-```
+> 请按当前目录的 CLAUDE.md 部署本交付包。先运行 ./start.sh --setup-guide 和 --doctor，按 README 的顺序提示我完成各项人工操作。用 ./start.sh --all 启动本地服务，确认我已在本机初始化管理员后再启用 Cloudflare Tunnel。只汇报状态，凭证由我在本机处理。
 
-本交付包专为 **Mac（含全新裸机 M4/M5/M6 Apple Silicon）** 设计，基于 Docker Compose 一键编排以下 4 个容器服务，**所有运行时与数据均隔离在当前目录 `./data/` 下**：
+也可以手动执行。Docker 就绪后运行 `./start.sh --all`，在本机完成第 4、5 步，然后按需运行 `./start.sh --tunnel` 和 `./start.sh --doctor`。
 
-| 服务 | 容器名 | 本机端口 | 容器内网地址（New API 填这个） | 作用 |
-| --- | --- | --- | --- | --- |
-| **New API** | `new-api` | `23000` | `http://new-api:3000` | 统一 API 网关、渠道聚合、令牌分发、额度与白名单管控 |
-| **CLIProxyAPI** | `cliproxyapi` | `23003` | `http://cliproxyapi:8317` | 将 Claude / ChatGPT(Codex) 订阅号转成标准 API 接口 |
-| **muse2api** | `muse2api` | `23002` | `http://muse2api:23002` | 将 `muse.ai` 网页免费额度转成生图 / 生视频 / 对话 API（内置无头 Chromium + ffmpeg） |
-| **Cloudflare Tunnel** | `new-api-cloudflared` | 无（出站隧道） | 指向 `http://new-api:3000` | 免公网 IP、免备案，为 New API 绑定自定义 HTTPS 域名 |
+脚本会创建数据目录和缺失的本地配置，生成随机渠道密钥，构建 Muse 服务，启动所需容器并检测公网上线条件。宿主机运行容器只需 Docker 和 Compose。
 
-> **零宿主机环境依赖**：除安装一个 **OrbStack（Docker 引擎）** 外，Mac 宿主机**无需安装** Homebrew、Python、Go、Node.js、Chrome 或 ffmpeg。
+## 人工操作清单
 
----
+- [ ] **1. 域名与 Cloudflare**。需要公网时，购买域名、验证邮箱、切换名称服务器，创建隧道并配置路由。
+- [ ] **2. Mac 电源**。在本机输入管理员密码，设置插电防休眠和支持机型的断电自启。
+- [ ] **3. 容器引擎**。安装并首次启动 OrbStack、Docker Desktop 或 Colima，配置随登录恢复。
+- [ ] **4. 上游授权**。本地服务启动后，在浏览器完成所需 OAuth。使用 Muse 原生服务时，在自己的浏览器中登录对应账号。
+- [ ] **5. New API 后台**。在本机完成 `/setup`，添加渠道并签发限权 Key。配置公网的客户在这一步完成后启动隧道。
 
-## 1. 准备工作（Mac 裸机环境预检 + 防休眠 + OrbStack + Cloudflare 隧道）
+## 1. 域名和 Cloudflare
 
-### 1.1 设置 Mac 防休眠与断电自动开机（7×24 运行必做）
-在 Mac 终端执行（输入开机密码确认）：
+### Spaceship
+
+可选择 Spaceship，结账前核对首年与续费价格、注册局验证要求。Spaceship 支持支付宝，结账时核对可用选项。 [Spaceship 支付说明](https://www.spaceship.com/blog/technology/)`.de` 的价格及费用以报价为准。注册域名和使用 Cloudflare Tunnel 本身不构成免实名或免备案承诺。 [Spaceship 域名](https://www.spaceship.com/domains/) · [DENIC 验证说明](https://www.denic.de/fileadmin/Grafiken_Bilder/NIS-2/Questions_and_Answers_About_NIS-2_Verifications_en.pdf)
+
+1. 若希望手动续费，关闭 **Auto-renewal** 避免自动扣费，给到期日设提醒。
+2. 打开验证邮件，点击验证链接，避免域名因资料未验证被暂停解析。
+3. 如果旧 DNS 已启用 DNSSEC，先停用并移除旧 DS，等待注册局更新。更换签名服务器时残留 DS 会导致验证失败，`.de` 还可能卡在 DENIC 预检。Cloudflare 激活后可按新 DS 重新启用。 [DENIC 预检](https://nast.denic.de/docs/spec/spec_en.pdf)
+4. 在 Cloudflare 用 **Onboard a domain** 添加现有域名，选 Free。先盘点并保留邮件等现有 DNS 记录，再到 Spaceship **Custom Nameservers** 填入 Cloudflare 分配的两个 NS。等待 Cloudflare 显示 Active 后配置隧道。
+
+### 隧道和两条路由
+
+在 **Zero Trust → Networks → Tunnels** 创建 Cloudflared 隧道。把 Token 写到本机 `.env` 的 `TUNNEL_TOKEN`，避免粘贴到聊天或命令行。若 Token 泄露，立即 **Rotate token**，勾选断开现有连接，替换本机 Token 后重新执行 `./start.sh --tunnel`。 [Cloudflare Token 轮换](https://developers.cloudflare.com/tunnel/reference/tunnel-tokens/)
+
+采用 `c1.example.com` 这样的单级子域名。Free 全量接入的 Universal SSL 通常覆盖主域及一级子域，`api.c1.example.com` 需要额外证书覆盖。多个客户可共用一个主域，独立子域和隧道可以降低域名成本并便于管理。可按每 3–5 个客户拆一个主域，缩小改错或域名失效的影响范围。 [Cloudflare 证书覆盖](https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/limitations/)
+
+在同一主机名下配置 **Published applications**，顺序如下。
+
+| 顺序 | 主机名 | Path | Service |
+| --- | --- | --- | --- |
+| 1 | `c1.example.com` | `^/v1/media/.*` | `http://muse2api:23002` |
+| 2 | `c1.example.com` | 留空 | `http://new-api:3000` |
+
+- 规则从上往下首条命中。媒体规则必须排在全路径规则前。
+- Path 使用 Go 正则。`^/v1/media/.*` 匹配前缀和其后任意字符。`/v1/media/*` 的星号只重复前一个斜杠。
+- Cloudflared 在自己的容器内，服务地址使用 Compose 服务名及容器端口。`localhost` 会指向 Cloudflared 自身。
+- 在 `.env` 填 `MUSE2API_PUBLIC_BASE=https://c1.example.com`。Muse 返回的生图媒体 URL 需要从外部也能访问。修改后运行 `./start.sh --all` 应用配置。
+
+## 2. Mac 电源
+
+在本机终端执行并输入管理员密码：
 
 ```bash
-# 插电状态下永不休眠、不关闭硬盘、不断网，断电恢复后自动开机
-sudo pmset -c sleep 0 disksleep 0 powernap 0 autorestart 1 womp 1
+sudo pmset -c sleep 0 autorestart 1
 ```
 
-（可选）系统设置核对：**系统设置 → 能源** → 开启「显示器关闭时防止自动进入睡眠」与「断电后自动启动」。
+`./start.sh --doctor` 读取 `pmset -g custom` 的插电配置。部分机型不提供 `autorestart`，可在「系统设置 → 能源」核对可用选项。应用通常在登录后自启，断电恢复时应分别验证 Mac 启动、用户登录和 Docker 恢复。
 
-### 1.2 安装 OrbStack 并开启开机自启（唯一需要装的软件）
-- **方式 A（推荐，裸机最省心，无需 Homebrew）**：浏览器打开 [https://orbstack.dev](https://orbstack.dev)，下载 `.dmg` 安装包，拖入 **应用程序（Applications）**，双击打开一次完成初始化。
-- **方式 B（若本机已有 Homebrew）**：
-  ```bash
-  brew install --cask orbstack && open -a OrbStack
-  ```
-- **设置开机自启**：打开 OrbStack → 右上角 **Settings（设置）→ System** → 勾选 **Start at login（登录时启动）**。
-- **验证就绪**：终端执行 `docker --version`，有版本号输出即可（`start.sh` 也会在启动前自动检查并在未启动时自动拉起 OrbStack）。
+## 3. OrbStack、Docker Desktop 或 Colima
 
-### 1.3 创建 Cloudflare Tunnel 获取 Token（如需公网 HTTPS 域名访问）
-> 若暂时只需本机 / 局域网测试，可跳过本小节，先执行第 2 步，后续随时补填 Token 重跑 `./start.sh --all`。
+| 引擎 | 选择依据 |
+| --- | --- |
+| OrbStack | 图形界面简便。从官网安装并打开一次，在 Settings → System 启用 Start at login。个人非商业用途按免费条款使用。商业评估期限为 30 天，接单部署需有效许可证。 |
+| Docker Desktop | 安装后打开一次，设置随登录启动。小企业同时满足少于 250 名员工且年收入低于 1,000 万美元时可免费商用。 |
+| Colima | MIT 开源。已有 Homebrew 时可安装 `colima docker docker-compose`，按安装提示配置 Compose 插件，再运行 `colima start`。需要无人值守时配置并验证登录后启动。 |
 
-1. 登录 [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) → 左侧 **Networks → Tunnels** → 点击 **Create a tunnel** → 选择 **Cloudflared**。
-2. 给隧道起名（如 `mac-new-api`）并保存。
-3. 在安装命令页面复制 `--token` 后面的长字符串（以 `eyJ...` 开头），备用。
-4. 切换到 **Public Hostname（公共主机名）** 标签页，添加一条路由：
-   - **Subdomain / Domain**：填你的对外域名（如 `api.yourdomain.com`）
-   - **Service Type**：`HTTP`
-   - **URL**：`new-api:3000`（直接填写容器名与容器内端口）
+[OrbStack 条款](https://docs.orbstack.dev/legal/terms) · [Docker Desktop 许可](https://docs.docker.com/subscription/desktop-license/) · [Colima 项目](https://github.com/abiosoft/colima)
 
----
+运行 `docker compose version` 确认插件可用，再运行 `./start.sh --all`。同机部署多个客户时使用不同的 Compose 项目名、宿主机端口与各自数据目录。默认本机端口仅绑定 IPv4 回环。已有安装从旧版升级时，Compose 可能重建容器，数据仍由交付目录的绑定挂载提供。
 
-## 2. 拷贝交付包并一键启动
+## 4. 上游授权与 Muse
 
-1. 将本交付包解压到 Mac 固定目录（例如 `~/new-api-kit/`），进入该目录：
-   ```bash
-   cd ~/new-api-kit
-   ```
-2. （可选）如果已在 1.3 拿到 Cloudflare Tunnel Token，先生成 `.env` 并填入 `TUNNEL_TOKEN=`：
-   ```bash
-   [ -e .env ] || (umask 077; cp -n .env.example .env)
-   open -e .env   # 找到 TUNNEL_TOKEN= 粘贴 Token 后保存关闭
-   ```
-3. 执行**一键全拉起**：
-   ```bash
-   ./start.sh --all
-   ```
+- 在本机运行 `./start.sh --claude-login` 或 `./start.sh --codex-login`，按终端提示在浏览器完成授权。Codex 回调不可用时可用 `./start.sh --codex-device-login`。为实际使用的渠道确认上游支持该接入方式。
+- Muse 原生网页可用独立浏览器窗口按账号分别登录，避免误用另一账号。服务端会话由上游管理，账号退出、更改安全设置或会话过期都可能使已有会话失效。需要稳定生图 API 时，可在 New API 添加上游正式提供的图像 API。
+- 对于已有服务配置，`./start.sh --muse-status` 可读取本机 Muse 的已启用账号数与浏览器进程状态。单个账号是否仍可用，要以实际生成请求为准。
 
-**脚本首次运行会自动完成以下动作（全自动，无需手配）**：
-- 检查 Docker / OrbStack 状态（若未启动自动拉起并等待就绪）。
-- 预创建 `./data/new-api`、`./data/cliproxy-auth`、`./data/muse2api` 数据目录。
-- 自动生成 `.env` 并随机生成高强度 `MUSE2API_API_KEY`（`m2a_...`）。
-- 自动生成 `cliproxy/config.yaml` 并随机生成高强度 `CLIProxyAPI` 密钥（`sk-cliproxy-...`）。
-- 自动构建 `muse2api` 镜像（首次约 1–3 分钟，后续秒开）并启动所有容器。
-- 若 `.env` 中 `TUNNEL_TOKEN` 暂为空，脚本会自动先拉起前 3 个本地服务；待填好 Token 后再运行一次 `./start.sh --all` 即可自动补起隧道。
+## 5. 初始化管理员、添加渠道与发 Key
 
-常用运维命令：
+1. 从本机打开 `http://localhost:23000/setup`，设置独立强密码并登录。即使已填 Tunnel Token，脚本也要求本地 `/api/status` 返回 `data.setup: true` 才启动隧道。公网部署完成初始化后运行 `./start.sh --tunnel`。
+2. 在后台「渠道 → 添加渠道」，使用本机交互终端里 `./start.sh --keys` 显示的对应密钥。Compose 服务间使用内网 DNS 直连。
+
+   | 渠道 | Base URL | 模型 |
+   | --- | --- | --- |
+   | CLIProxyAPI | `http://cliproxyapi:8317` | 从已授权上游获取 |
+   | 已配置的 muse2api | `http://muse2api:23002` | `muse-spark`、`muse-image`、`muse-video` |
+   | 官方 API | 上游提供的 API 地址 | 按上游文档与模型列表设置 |
+
+3. 测试渠道后，在「令牌」中按客户发放 Key，设置额度、有效期和模型白名单。客户端使用这里签发的下游 Key。
+
+## 客户端接入
+
+OpenAI 兼容客户端公网 Base URL 为 `https://c1.example.com/v1`。安装在同一台 Mac 上的客户端可用 `http://127.0.0.1:23000/v1` 直连，省去外部 DNS 和隧道路程。
+
+### OpenCode
+
+安装 `brew install opencode`。OpenCode 适合在本地项目中读写文件、调用工具和编写代码。Muse 原生网页用于对话与媒体生成。新版 Homebrew 安装通常为 OpenCode V2。用 `opencode --version` 确认版本。V1 的 `~/.config/opencode/opencode.json` 示例。把 `your-model-id` 换成 New API 令牌实际允许的模型 ID，并在启动 OpenCode 前通过本机安全方式将签发的 Key 加载到 `NEW_API_KEY`。 [OpenCode 配置](https://opencode.ai/v1/docs/config/) · [OpenCode 软件包](https://formulae.brew.sh/formula/opencode)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "new-api": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "New API",
+      "options": {
+        "baseURL": "http://127.0.0.1:23000/v1",
+        "apiKey": "{env:NEW_API_KEY}"
+      },
+      "models": {
+        "your-model-id": { "name": "Your model" }
+      }
+    }
+  },
+  "model": "new-api/your-model-id"
+}
+```
+
+V2 使用下列同等配置。模型 ID 仍须与 New API 一致。 [OpenCode V2 供应商配置](https://opencode.ai/docs/providers/)
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "new-api": {
+      "package": "@opencode/ai/providers/openai-compatible",
+      "name": "New API",
+      "env": ["NEW_API_KEY"],
+      "settings": { "baseURL": "http://127.0.0.1:23000/v1" },
+      "models": { "your-model-id": { "name": "Your model" } }
+    }
+  },
+  "model": "new-api/your-model-id"
+}
+```
+
+### Cherry Studio、Claude Code、Cursor
+
+- **Cherry Studio**：添加 OpenAI 兼容供应商，按界面填入网关与下游 Key。添加绘画模型后验证 `/v1/images/generations`，对话使用独立的聊天模型。不同版本可能自动补上 `/v1`，始终检查最终请求地址。
+- **Claude Code**：设置 `ANTHROPIC_BASE_URL` 为网关根地址 `https://c1.example.com` 或本机 `http://127.0.0.1:23000`，Claude Code 会追加 `/v1/messages`。使用 `ANTHROPIC_AUTH_TOKEN` 加载下游 Key，并选用 New API 中验证过的 Anthropic 协议渠道及模型。 [Claude Code 网关配置](https://code.claude.com/docs/en/llm-gateway)
+- **Cursor**：若版本和功能支持自带 OpenAI Key，在 Settings → Models → API Keys 设置 **Override OpenAI Base URL**，使用公网 `/v1` 地址。若当前版本从 Cursor 服务端发起请求，该服务无法访问 Mac 的回环地址。 [Cursor API Keys](https://cursor.com/docs/settings/api-keys)
+
+## 验收和运维
+
 ```bash
-./start.sh --status          # 查看所有容器状态与健康检查
-./start.sh --keys            # 随时查看自动生成的 CLIProxyAPI 与 muse2api 密钥
-./start.sh --logs            # 查看全部服务实时日志（也可 ./start.sh --logs muse2api）
-./start.sh --stop            # 停止并移除容器（./data 内所有数据安全保留）
+./start.sh --setup-guide
+./start.sh --doctor
+./start.sh --status
+./start.sh --logs muse2api
 ```
 
----
+全链路验收应至少发起一次对话及启用时的一次生图。公网探针预期 `/api/status` 返回 200，媒体探针返回 404 JSON「文件不存在」。媒体探针为 HTML、其他 JSON 或非预期状态时，检查协议、转发地址和媒体规则顺序。
 
-## 3. 授权号源（CLIProxyAPI + muse2api）
-
-### 3.1 CLIProxyAPI 授权 Claude / Codex 订阅号
-直接在交付包目录运行对应的一键登录命令：
-
-- **登录 Claude 订阅号**：
-  ```bash
-  ./start.sh --claude-login
-  ```
-  复制终端打印的 `https://claude.ai/oauth/authorize?...` 链接到 Mac 浏览器打开并完成授权，回调地址 `http://localhost:54545/callback` 会自动穿透进容器并把凭证保存到 `./data/cliproxy-auth/`。
-
-- **登录 ChatGPT / Codex 订阅号**：
-  ```bash
-  ./start.sh --codex-login
-  ```
-  复制终端打印的授权链接到 Mac 浏览器登录，自动回调 `http://localhost:1455/auth/callback` 完成绑定。
-  （若在纯远程 SSH 环境下不方便走本地回调，可改用设备码登录：`./start.sh --codex-device-login`）
-
-> 如需接入多个 Claude / Codex 账号轮询，重复执行上述命令登录不同账号即可，凭证会自动保存在 `./data/cliproxy-auth/` 并热加载生效。
-
-### 3.2 muse2api 导入 Cookie（免费增强渠道）
-1. 先查看自动生成的 `muse2api` 管理密码（即 `MUSE2API_API_KEY`）：
-   ```bash
-   ./start.sh --keys
-   ```
-2. 浏览器打开 `http://localhost:23002`，输入上一步的 `m2a_...` 密钥进入管理后台。
-3. 在「账号管理」页面，按页面引导使用浏览器插件（位于 `muse2api-src/extension/`）或粘贴 `muse.ai` 登录后的 Cookie（`hatch_sess`）导入 1 个或多个免费账号，确认状态显示「可用 / 在线」。
-
-> **定位提示**：`muse2api` 依赖无头 Chromium 维持网页登录态，适合作为**免费增强渠道**（`muse-spark` / `muse-image` / `muse-video`）；主力生产对话建议同时在 New API 接入 CLIProxyAPI（Claude/Codex）或官方 API Key（如 DeepSeek / OpenAI / Anthropic）兜底。
-
----
-
-## 4. New API 后台初始化、接入渠道与分发 Key
-
-### 4.1 初始化 New API 管理员
-1. 浏览器打开 `http://localhost:23000`（或已绑定的 `https://api.yourdomain.com`）。
-2. 首次访问自动进入初始化向导（`/setup`），设置 **Root 管理员用户名**（≤12 字符）与**强密码**并登录。
-
-### 4.2 读取本机自动生成的内网对接密钥
-在终端执行：
-```bash
-./start.sh --keys
-```
-（或手动查看：`grep '^MUSE2API_API_KEY=' .env` 与 `cat cliproxy/config.yaml`）
-
-### 4.3 在 New API 添加上游渠道（使用容器内网地址直连）
-进入 New API 后台 **「渠道」→「添加渠道」**：
-
-1. **接入 CLIProxyAPI（Claude / Codex 订阅号池）**
-   - **渠道类型**：`OpenAI`（或按需另建一条 `Anthropic` 类型渠道对接原生 Claude 协议）
-   - **代理 / Base URL**：`http://cliproxyapi:8317`
-   - **密钥（API Key）**：填入 `./start.sh --keys` 输出的 `sk-cliproxy-...`
-   - **模型**：点击「获取模型列表」或手工勾选已授权的 Claude / Codex 模型，点「测试」通过后保存。
-
-2. **接入 muse2api（免费对话 / 生图 / 生视频）**
-   - **渠道类型**：`OpenAI`
-   - **代理 / Base URL**：`http://muse2api:23002`
-   - **密钥（API Key）**：填入 `./start.sh --keys` 输出的 `m2a_...`
-   - **模型**：填写 `muse-spark,muse-image,muse-video`
-   - 点击「测试」确认连通后保存。
-
-3. **（可选）接入官方 API 兜底渠道**
-   - 例如 DeepSeek / OpenAI / OpenRouter 等，直接在「渠道」添加对应官方 Key 并绑定到目标分组即可。
-
-### 4.4 规划分组并签发下游分发 Key（Token）
-1. 进入 **「令牌」→「添加令牌」**。
-2. 填写名称（如 `研发团队-生产`）、选择所属分组、按需设置 **额度上限** 与 **过期时间**。
-3. 开启 **「模型限制（白名单）」**，仅勾选允许该令牌调用的模型，防止误用高价模型。
-4. 复制生成的 `sk-...` 分发给客户端（Cursor / OpenCode / Cherry Studio / Claude Code 等），客户端配置：
-   - **Base URL**：`https://api.yourdomain.com/v1`（本机测试填 `http://localhost:23000/v1`）
-   - **API Key**：刚签发的 `sk-...`
-
----
-
-## 交付自检 TODO Checklist
-
-- [ ] **第 1 步**：Mac 已执行 `pmset` 防休眠与断电自启；OrbStack 已安装并勾选「登录时启动」
-- [ ] **第 1 步**：（如需公网）Cloudflare Tunnel 已创建，Public Hostname 指向 `HTTP` -> `new-api:3000`，Token 已写入 `.env`
-- [ ] **第 2 步**：已执行 `./start.sh --all`，且 `./start.sh --status` 显示所有目标容器均为 `Up` / `healthy`
-- [ ] **第 3 步**：已运行 `./start.sh --claude-login` / `./start.sh --codex-login` 完成订阅号授权（凭证落盘至 `./data/cliproxy-auth/`）
-- [ ] **第 3 步**：（如启用 Muse）已访问 `http://localhost:23002` 导入至少 1 个 `muse.ai` 账号 Cookie
-- [ ] **第 4 步**：已访问 `http://localhost:23000` 完成 Root 管理员初始化并妥善保存密码
-- [ ] **第 4 步**：已在 New API 后台添加 `http://cliproxyapi:8317` 与 `http://muse2api:23002` 渠道并「测试」通过
-- [ ] **第 4 步**：已创建带模型白名单的分发令牌 `sk-...`，并在客户端实测对话/生图成功
-- [ ] **备份建议**：定期备份整个 `./data/` 目录（及 `.env`、`cliproxy/config.yaml`），换机迁移直接拷贝即可恢复
-
-## 上游项目致谢
-
-- [QuantumNous/new-api](https://github.com/QuantumNous/new-api)
-- [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI)
-- [czg86389-hub/muse2api](https://github.com/czg86389-hub/muse2api)
-- [cloudflare/cloudflared](https://github.com/cloudflare/cloudflared)
+`./start.sh --help` 查看可用命令。`--stop` 停止本交付项目的容器，数据留在本机。备份 `data/`、`.env` 和 `cliproxy/config.yaml` 时用加密存储，交付包只包含模板与源码。

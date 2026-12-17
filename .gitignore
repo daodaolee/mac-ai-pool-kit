@@ -1,11 +1,10 @@
 .env
 cliproxy/config.yaml
-/data/*
-!/data/new-api/
-!/data/cliproxy-auth/
-!/data/muse2api/
-/data/*/*
-!/data/*/.gitkeep
+/data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
 .DS_Store
 *.log
 __pycache__/

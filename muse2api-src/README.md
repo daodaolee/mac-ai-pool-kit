@@ -21,7 +21,6 @@
 - **电商详情图**：一张白底图，一键生成首图、场景图、卖点图、细节图、对比图整套
 - **AI 图片与工具**：商品精修、GIF 动图、数字人、字幕擦除、画质增强
 
-👉 立即体验：[www.coolai.mov](https://www.coolai.mov/?utm_source=github&utm_medium=readme&utm_campaign=muse2api)
 
 ### 🎬 Recommended: COOL AI — AI video & image studio for e-commerce
 
@@ -32,7 +31,6 @@ Upload one product photo and get talking-head sales videos, story-style ad short
 - **Product detail images**: hero, lifestyle, selling-point, detail and comparison images from one white-background photo
 - **More tools**: product retouching, GIF animations, digital humans, subtitle removal, upscaling
 
-👉 Try it: [www.coolai.mov](https://www.coolai.mov/?utm_source=github&utm_medium=readme&utm_campaign=muse2api)
 
 
 ---
@@ -288,7 +286,7 @@ Extension 1.0.3 requires a manual reload in every browser profile. Update checks
 1. 打开 Chrome / Edge 浏览器，访问 `chrome://extensions`，开启右上角的 **「开发者模式」**。
 2. 点击 **「加载已解压的扩展程序」**，选择本项目中的 `extension` 目录。
 3. 在该浏览器中登录 [muse.ai](https://muse.ai/) 至聊天主界面。
-4. 点击浏览器右上角插件图标，填入你的服务地址（例如 `http://1.2.3.4:18610`）和 `MUSE2API_KEY`。
+4. 点击浏览器右上角插件图标，填入你的服务地址（例如 `http://192.0.2.1:18610`）和 `MUSE2API_KEY`。
 5. 点击 **「读取并导入」**，秒级同步入库！
 
 ### 方式 B：Tampermonkey 油猴脚本（跨浏览器免安装扩展）

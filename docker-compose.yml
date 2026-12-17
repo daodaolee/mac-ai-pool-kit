@@ -1,10 +1,9 @@
 services:
   new-api:
     image: ${NEW_API_IMAGE:-calciumion/new-api:latest}
-    container_name: new-api
     restart: unless-stopped
     ports:
-      - "${NEW_API_PORT:-23000}:3000"
+      - "127.0.0.1:${NEW_API_PORT:-23000}:3000"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
@@ -18,16 +17,15 @@ services:
 
   cliproxyapi:
     image: ${CLIPROXY_IMAGE:-eceasy/cli-proxy-api:latest}
-    container_name: cliproxyapi
     restart: unless-stopped
     profiles:
       - proxy
       - all
     ports:
-      - "${CLIPROXY_PORT:-23003}:8317"
+      - "127.0.0.1:${CLIPROXY_PORT:-23003}:8317"
       # OAuth 本地回调端口：54545 (Claude) / 1455 (Codex)
-      - "54545:54545"
-      - "1455:1455"
+      - "127.0.0.1:54545:54545"
+      - "127.0.0.1:1455:1455"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
     volumes:
@@ -39,13 +37,12 @@ services:
       context: ./muse2api-src
       dockerfile: Dockerfile
     image: customer-muse2api:local
-    container_name: muse2api
     restart: unless-stopped
     profiles:
       - muse
       - all
     ports:
-      - "${MUSE2API_PORT:-23002}:23002"
+      - "127.0.0.1:${MUSE2API_PORT:-23002}:23002"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
       - MUSE2API_HOST=0.0.0.0
@@ -70,11 +67,12 @@ services:
 
   cloudflared:
     image: cloudflare/cloudflared:latest
-    container_name: new-api-cloudflared
     restart: unless-stopped
     profiles:
       - tunnel
       - all
-    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN:-}
+    command: tunnel --no-autoupdate run
+    environment:
+      - TUNNEL_TOKEN=${TUNNEL_TOKEN:-}
     depends_on:
       - new-api

@@ -24,7 +24,7 @@ set_env_value() {
   local key="$2"
   local val="$3"
   local tmp="${file}.tmp.$$"
-  awk -v k="$key" -v v="$val" '
+  (umask 077; awk -v k="$key" -v v="$val" '
     BEGIN { found = 0 }
     $0 ~ "^[[:space:]]*" k "=" {
       print k "=" v
@@ -35,7 +35,7 @@ set_env_value() {
     END {
       if (!found) print k "=" v
     }
-  ' "$file" > "$tmp"
+  ' "$file" > "$tmp")
   mv "$tmp" "$file"
   chmod 600 "$file"
 }
@@ -46,7 +46,7 @@ replace_literal() {
   local old="$2"
   local new="$3"
   local tmp="${file}.tmp.$$"
-  awk -v o="$old" -v n="$new" '
+  (umask 077; awk -v o="$old" -v n="$new" '
     {
       idx = index($0, o)
       while (idx > 0) {
@@ -55,7 +55,7 @@ replace_literal() {
       }
       print
     }
-  ' "$file" > "$tmp"
+  ' "$file" > "$tmp")
   mv "$tmp" "$file"
   chmod 600 "$file"
 }
@@ -202,7 +202,7 @@ init_files() {
   if [ -z "$muse_key" ] || [[ "$muse_key" == *"change-me"* ]] || [[ "$muse_key" == *"your_secret"* ]]; then
     muse_key="m2a_$(gen_random_hex 16)"
     set_env_value ".env" "MUSE2API_API_KEY" "$muse_key"
-    echo "🔑 已自动生成随机 MUSE2API_API_KEY（已写入 .env）：${muse_key}"
+    echo "🔑 已自动生成随机 MUSE2API_API_KEY（已写入 .env）"
   fi
 
   # 3. 初始化 cliproxy/config.yaml
@@ -221,7 +221,7 @@ init_files() {
     local cpa_key
     cpa_key="sk-cliproxy-$(gen_random_hex 16)"
     replace_literal "cliproxy/config.yaml" "sk-cliproxy-change-me" "$cpa_key"
-    echo "🔑 已自动生成随机 CLIProxyAPI API Key（已写入 cliproxy/config.yaml）：${cpa_key}"
+    echo "🔑 已自动生成随机 CLIProxyAPI API Key（已写入 cliproxy/config.yaml）"
   fi
 }
 
@@ -238,9 +238,9 @@ print_keys() {
 print_summary() {
   local mode="$1"
   local new_api_port cliproxy_port muse_port
-  new_api_port="$(read_env_value ".env" "NEW_API_PORT")"
-  cliproxy_port="$(read_env_value ".env" "CLIPROXY_PORT")"
-  muse_port="$(read_env_value ".env" "MUSE2API_PORT")"
+  new_api_port="$(local_port NEW_API_PORT 23000)"
+  cliproxy_port="$(local_port CLIPROXY_PORT 23003)"
+  muse_port="$(local_port MUSE2API_PORT 23002)"
   new_api_port="${new_api_port:-23000}"
   cliproxy_port="${cliproxy_port:-23003}"
   muse_port="${muse_port:-23002}"
@@ -260,8 +260,7 @@ print_summary() {
     echo "  • CLIProxyAPI : http://cliproxyapi:8317"
     echo "  • muse2api    : http://muse2api:23002"
     echo ""
-    print_keys
-    echo ""
+    echo "  在本机运行 ./start.sh --keys 查看渠道密钥。"
     echo "👉 下一步常用命令："
     echo "  ./start.sh --claude-login   # 授权登录 Claude 订阅号"
     echo "  ./start.sh --codex-login    # 授权登录 ChatGPT / Codex 订阅号"
@@ -269,7 +268,7 @@ print_summary() {
     echo "  ./start.sh --logs           # 查看实时日志"
   else
     echo "👉 常用命令："
-    echo "  ./start.sh --all            # 一键拉起全套 4 个服务"
+    echo "  ./start.sh --all            # 启动三个本地服务及已就绪的隧道"
     echo "  ./start.sh --status         # 查看运行状态"
     echo "  ./start.sh --logs           # 查看实时日志"
   fi
@@ -282,9 +281,9 @@ print_help() {
 
 启动模式：
   (无参数)               仅启动核心 New API 网关
-  --tunnel               启动 New API + Cloudflare Tunnel（需先在 .env 填写 TUNNEL_TOKEN）
-  --all                  一键拉起全部 4 个服务（New API + CLIProxyAPI + muse2api + Cloudflare Tunnel）
-                         若 .env 中 TUNNEL_TOKEN 留空，将自动先启动前 3 个本地服务
+  --tunnel               启动三个本地服务，确认管理员初始化后启动隧道
+  --all                  启动三个本地服务，满足初始化和 Token 条件后启动隧道
+  --force-tunnel         仅作为 --all / --tunnel 的第二个参数，跳过初始化保护
 
 号源 OAuth 登录（CLIProxyAPI）：
   --claude-login         触发容器内 Claude OAuth 登录（回调端口 54545）
@@ -292,6 +291,9 @@ print_help() {
   --codex-device-login   触发容器内 Codex 设备码登录（无需本地回调端口）
 
 运维命令：
+  --doctor               只读自检（电源、配置、容器、本地接口、公网路由）
+  --setup-guide          按部署顺序显示下一步操作
+  --muse-status          查看本机 Muse 已启用账号数与浏览器进程状态
   --status               查看所有容器运行状态与健康检查
   --logs [服务名]        查看实时日志（可选服务名：new-api / cliproxyapi / muse2api / cloudflared）
   --keys                 查看当前自动生成的 CLIProxyAPI 与 muse2api API Key
@@ -299,6 +301,8 @@ print_help() {
   -h, --help             显示本帮助信息
 EOF
 }
+
+source "$SCRIPT_DIR/tools/checks.sh"
 
 # ------------------------- 主流程分发 -------------------------
 
@@ -315,9 +319,7 @@ case "$CMD" in
     ;;
   --status)
     ensure_docker
-    docker compose --profile all ps
-    echo ""
-    print_keys
+    docker compose --profile all ps -a
     exit 0
     ;;
   --logs)
@@ -371,37 +373,31 @@ case "$CMD" in
     docker compose exec -it cliproxyapi /CLIProxyAPI/CLIProxyAPI -codex-device-login
     exit 0
     ;;
-  --tunnel)
-    ensure_docker
-    init_files
-    TUNNEL_TOKEN="$(read_env_value ".env" "TUNNEL_TOKEN")"
-    if [ -z "$TUNNEL_TOKEN" ]; then
-      echo "❌ 启用 Cloudflare Tunnel 失败：请先编辑 .env 文件填写 TUNNEL_TOKEN=..."
+  --all|--tunnel)
+    if [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != "--force-tunnel" ]; }; then
+      print_help
       exit 1
     fi
-    echo "🚀 正在启动 New API + Cloudflare Tunnel..."
-    docker compose --profile tunnel up -d
-    print_summary "tunnel"
-    exit 0
-    ;;
-  --all)
     ensure_docker
     init_files
-    TUNNEL_TOKEN="$(read_env_value ".env" "TUNNEL_TOKEN")"
-    if [ -n "$TUNNEL_TOKEN" ]; then
-      echo "🚀 正在一键拉起全部 4 个服务（New API + CLIProxyAPI + muse2api + Cloudflare Tunnel）..."
-      echo "   （首次构建 muse2api 镜像约需 1-3 分钟，后续启动秒开）"
-      docker compose --profile all up -d --build
-    else
-      echo "⚠️  检测到 .env 中 TUNNEL_TOKEN 当前为空："
-      echo "   本次先为您拉起前 3 个本地服务（New API + CLIProxyAPI + muse2api）；"
-      echo "   待您在 Cloudflare 建好隧道并将 Token 填入 .env 后，再重新执行 ./start.sh --all 即可自动补起公网隧道！"
-      echo ""
-      echo "🚀 正在启动 New API + CLIProxyAPI + muse2api（首次构建 muse2api 镜像约需 1-3 分钟）..."
-      docker compose --profile proxy --profile muse up -d --build
-    fi
-    print_summary "all"
+    start_all "$CMD" "${2:-}"
+    exit $?
+    ;;
+  --doctor)
+    doctor
+    exit $?
+    ;;
+  --setup-guide)
+    setup_guide
     exit 0
+    ;;
+  --muse-status)
+    if [ "${2:-}" = "--help" ]; then
+      echo "用法：./start.sh --muse-status（只读，读取本地 /readyz）"
+      exit 0
+    fi
+    muse_status
+    exit $?
     ;;
   "")
     ensure_docker
