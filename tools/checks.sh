@@ -109,7 +109,8 @@ public_probe() {
   kind="${code#* }"
   code="${code%% *}"
   if [ "$code" = 404 ] && [[ "$kind" == application/json* ]] &&
-     [ "$(printf '%s' "$body" | json_value detail string)" = '文件不存在' ]; then
+     { [ "$(printf '%s' "$body" | json_value error.message string)" = '文件不存在' ] ||
+       [ "$(printf '%s' "$body" | json_value detail string)" = '文件不存在' ]; }; then
     echo "✅ 公网媒体探针命中 muse2api（404 JSON：文件不存在）。"
   else
     echo "❌ 公网媒体探针 HTTP $code 未收到 muse2api 的文件不存在 JSON。"

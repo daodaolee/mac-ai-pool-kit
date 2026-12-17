@@ -72,7 +72,7 @@ sudo pmset -c sleep 0 autorestart 1
 ## 4. 上游授权与 Muse
 
 - 在本机运行 `./start.sh --claude-login` 或 `./start.sh --codex-login`，按终端提示在浏览器完成授权。Codex 回调不可用时可用 `./start.sh --codex-device-login`。为实际使用的渠道确认上游支持该接入方式。
-- Muse 原生网页可用独立浏览器窗口按账号分别登录，避免误用另一账号。服务端会话由上游管理，账号退出、更改安全设置或会话过期都可能使已有会话失效。需要稳定生图 API 时，可在 New API 添加上游正式提供的图像 API。
+- **Muse 多账号无痕隔离一键抓号**：在本机运行 `./start.sh --muse-login acc-01`（多号依次运行 `acc-02`、`acc-03`）。脚本会用全新独立临时 `--user-data-dir` 启动隔离的 Chrome 窗口（不影响日常浏览器、不串号），登录成功抓到 `hatch_sess` 后自动入库并关闭临时窗口。**切勿在网页内点击「退出登录 / Sign Out」**，否则服务端会立即吊销该 Cookie 导致失效。需要稳定生图 API 时，可在 New API 添加上游正式提供的图像 API。
 - 对于已有服务配置，`./start.sh --muse-status` 可读取本机 Muse 的已启用账号数与浏览器进程状态。单个账号是否仍可用，要以实际生成请求为准。
 
 ## 5. 初始化管理员、添加渠道与发 Key

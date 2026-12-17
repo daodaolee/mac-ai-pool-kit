@@ -289,6 +289,7 @@ print_help() {
   --claude-login         触发容器内 Claude OAuth 登录（回调端口 54545）
   --codex-login          触发容器内 Codex / ChatGPT OAuth 登录（回调端口 1455）
   --codex-device-login   触发容器内 Codex 设备码登录（无需本地回调端口）
+  --muse-login [标签]    打开独立隔离浏览器登录 muse.ai 并自动导入 Cookie（支持多账号循环录入）
 
 运维命令：
   --doctor               只读自检（电源、配置、容器、本地接口、公网路由）
@@ -390,6 +391,35 @@ case "$CMD" in
   --setup-guide)
     setup_guide
     exit 0
+    ;;
+  --muse-login)
+    if [ "${2:-}" = "--help" ] || [ "${2:-}" = "-h" ]; then
+      echo "用法：./start.sh --muse-login [账号标签，如 acc-01]"
+      echo "说明：会启动一个全新隔离的临时浏览器窗口（等同无痕隔离，不影响日常浏览器）。"
+      echo "      登录成功后会自动导入 Cookie 并关闭窗口，切勿在网页内点退出登录（Sign Out）。"
+      exit 0
+    fi
+    if ! command -v python3 >/dev/null 2>&1; then
+      echo "❌ 本机缺少 python3（macOS 首次运行可能需先安装 Xcode Command Line Tools：xcode-select --install）。"
+      echo "   也可直接打开 http://localhost:$(local_port MUSE2API_PORT 23002)/ 使用管理后台导入。"
+      exit 1
+    fi
+    ensure_docker
+    init_files
+    echo "🚀 确保 muse2api 容器已运行..."
+    docker compose --profile muse up -d --build muse2api
+    muse_port="$(local_port MUSE2API_PORT 23002)"
+    muse_port="${muse_port:-23002}"
+    muse_key="$(read_env_value .env MUSE2API_API_KEY)"
+    muse_label="${2:-muse-$(date +%m%d-%H%M)}"
+    echo "🌐 正在打开独立隔离浏览器窗口导入账号（标签：${muse_label}）..."
+    echo "⚠️  登录成功后脚本会自动抓取并关闭窗口；切勿点击网页内的「退出登录 / Sign Out」，否则 Cookie 会失效！"
+    python3 "$SCRIPT_DIR/muse2api-src/tools/get_muse_cookie.py" \
+      --base "http://127.0.0.1:${muse_port}" \
+      --key "$muse_key" \
+      --label "$muse_label"
+    muse_status
+    exit $?
     ;;
   --muse-status)
     if [ "${2:-}" = "--help" ]; then

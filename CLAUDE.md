@@ -15,5 +15,5 @@
 1. **域名和 Cloudflare**。客户购买和验证域名、改 NS、创建隧道、配置 Published applications。Order 1 为 `^/v1/media/.*` → `http://muse2api:23002`。Order 2 路径留空，转发至 `http://new-api:3000`。
 2. **Mac 电源**。客户在本机运行 README 中的 `sudo pmset` 并输入密码。
 3. **Docker 引擎**。客户安装、首次打开并设置登录时启动，自动流程随后启动本地服务。
-4. **上游授权**。由客户在浏览器完成 OAuth。使用 Muse 原生网页的客户自行在浏览器登录。
+4. **上游授权**。由客户在浏览器完成 OAuth。需要接入多账号 Muse 时，可提示客户在本机运行 `./start.sh --muse-login acc-01`（多号依次换标签运行），登录成功会自动关闭独立隔离窗口，切勿在网页里点击退出登录。
 5. **New API 后台**。客户打开 `http://localhost:23000/setup` 初始化管理员。渠道容器内网地址为 `http://cliproxyapi:8317` 和 `http://muse2api:23002`。客户通过本机终端的 `./start.sh --keys` 取渠道密钥，随后测试渠道并签发下游 Key。公网客户端用 HTTPS，Mac 上的 OpenAI 兼容客户端用 `http://127.0.0.1:23000/v1` 直连。

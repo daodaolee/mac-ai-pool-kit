@@ -354,9 +354,7 @@ def main() -> int:
         return 3
     say(f"浏览器：{chrome}")
 
-    profile = os.path.join(tempfile.gettempdir(), "muse2api-cookie-profile")
-    shutil.rmtree(profile, ignore_errors=True)
-    os.makedirs(profile, exist_ok=True)
+    profile = tempfile.mkdtemp(prefix="muse2api-cookie-")
 
     args_cmd = [
         chrome,
@@ -371,7 +369,7 @@ def main() -> int:
         "--no-sandbox", "--disable-gpu",
         "--new-window", SITE,
     ]
-    say("正在打开一个独立的浏览器窗口（不会动你日常用的浏览器）…")
+    say("正在打开一个全新隔离的临时浏览器窗口（相当于无痕隔离，不影响日常浏览器）…")
     proc = subprocess.Popen(args_cmd, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
 
@@ -388,8 +386,9 @@ def main() -> int:
 
         say()
         say("┌" + "─" * 64 + "┐")
-        say("│  请在弹出的浏览器窗口里登录 muse.ai（用你平时的方式登录即可）  │")
-        say("│  登录成功、能看到聊天界面后，脚本会自动抓取，无需其它操作。    │")
+        say("│  请在弹出的独立窗口里登录 muse.ai（支持逐个登录多个账号）      │")
+        say("│  登录成功、能看到聊天界面后，脚本会自动抓取并关闭该窗口。      │")
+        say("│  ⚠ 切勿在网页里点击「退出登录 / Sign Out」，否则 Cookie 会失效！│")
         say("└" + "─" * 64 + "┘")
         say()
 
